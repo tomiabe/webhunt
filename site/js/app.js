@@ -35,7 +35,6 @@
   const DEFAULT_COLS = 3;
   const MAX_COLS = 5;
   const MIN_CARD_WIDTH = 260;
-  const ORDER_STORAGE_KEY = "webhunt:directory-order-v1";
 
   let entries = [];
   let archiveMatches = [];
@@ -184,21 +183,6 @@
     container.appendChild(fragment);
   }
 
-  function orderEntries(items) {
-    let saved;
-    try { saved = JSON.parse(readStorage(sessionStorage, ORDER_STORAGE_KEY)); } catch { saved = null; }
-    const byId = new Map(items.map((entry) => [entry.id, entry]));
-    const ids = Array.isArray(saved) ? saved.filter((id, index) => byId.has(id) && saved.indexOf(id) === index) : [];
-    const missing = items.map((entry) => entry.id).filter((id) => !ids.includes(id));
-    for (let i = missing.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [missing[i], missing[j]] = [missing[j], missing[i]];
-    }
-    const order = ids.concat(missing);
-    writeStorage(sessionStorage, ORDER_STORAGE_KEY, JSON.stringify(order));
-    return order.map((id) => byId.get(id));
-  }
-
   function renderFilters() {
     typeFiltersEl.innerHTML = ["All", ...directory.CATEGORIES.map((item) => item.label)]
       .map((label) => `<button type="button" class="type-chip" data-category="${escapeHtml(label)}" aria-pressed="${label === activeCategory}">${escapeHtml(label)}</button>`)
@@ -322,7 +306,6 @@
       entries = await response.json();
       if (!Array.isArray(entries)) throw new Error("Invalid gallery data");
       collectionStatus.hidden = true;
-      entries = orderEntries(entries);
       renderArchive();
     } catch (error) {
       entries = [];
