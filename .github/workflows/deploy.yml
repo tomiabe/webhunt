@@ -36,6 +36,9 @@ jobs:
       - name: Build data.json from content entries
         run: node scripts/build-data.js
 
+      - name: Build effects
+        run: npm run build-effects
+
       - name: Assemble site
         run: |
           mkdir -p _site

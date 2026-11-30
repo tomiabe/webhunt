@@ -26,6 +26,8 @@ const entries = files.map((file) => {
   return {
     id: path.basename(file, ".json"),
     ...data,
+    blurb: data.blurb?.replace(/[—–]/g, "-") || data.blurb,
+    title: data.title?.replace(/[—–]/g, "-") || data.title,
     image: remapImage(data.image),
   };
 });

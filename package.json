@@ -3,10 +3,16 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "build": "npm run optimize-media && npm run build-data && npm run build-effects",
     "build-data": "node scripts/build-data.js",
-    "optimize-media": "node scripts/optimize-media.js"
+    "optimize-media": "node scripts/optimize-media.js",
+    "test": "node --test scripts/*.test.js",
+    "build-effects": "esbuild scripts/effects.js --bundle --minify --outfile=site/js/effects.js"
   },
   "dependencies": {
+    "esbuild": "^0.28.2",
+    "lenis": "^1.3.29",
+    "motion": "^14.14.0",
     "sharp": "^0.33.5"
   }
 }

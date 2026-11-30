@@ -1,14 +1,21 @@
 (() => {
   "use strict";
 
+  const directory = WebHuntDirectory;
   const gallery = document.getElementById("gallery");
   const emptyState = document.getElementById("empty-state");
   const searchInput = document.getElementById("search");
   const typeFiltersEl = document.getElementById("type-filters");
+  const archiveCount = document.getElementById("archive-count");
+  const collectionStatus = document.getElementById("collection-status");
+  const loadMoreWrap = document.getElementById("load-more-wrap");
+  const loadMoreBtn = document.getElementById("load-more");
+  const loadedCount = document.getElementById("loaded-count");
   const colsLabel = document.getElementById("cols-label");
   const colsInc = document.getElementById("cols-inc");
   const colsDec = document.getElementById("cols-dec");
   const themeToggle = document.getElementById("theme-toggle");
+  const brandLogo = document.getElementById("brand-logo");
   const modal = document.getElementById("detail-modal");
   const modalClose = document.getElementById("modal-close");
   const modalImage = document.getElementById("modal-image");
@@ -17,389 +24,324 @@
   const modalMeta = document.getElementById("modal-meta");
   const modalBlurb = document.getElementById("modal-blurb");
   const modalLink = document.getElementById("modal-link");
-  const scrollTopBtn = document.getElementById("scroll-top");
   const submitTrigger = document.getElementById("submit-trigger");
   const submitModal = document.getElementById("submit-modal");
   const submitClose = document.getElementById("submit-close");
   const submitForm = document.getElementById("submit-form");
   const submitLinkInput = document.getElementById("submit-link");
-  const submitSendBtn = document.getElementById("submit-send");
-  const submitStatus = document.getElementById("submit-status");
+  const scrollTopBtn = document.getElementById("scroll-top");
 
-  const MIN_COLS = 2;
-  const MAX_COLS = 8;
-  const DEFAULT_COLS = 4;
+  const BATCH_SIZE = 12;
+  const DEFAULT_COLS = 3;
+  const MAX_COLS = 5;
   const MIN_CARD_WIDTH = 260;
+  const ORDER_STORAGE_KEY = "webhunt:directory-order-v1";
 
   let entries = [];
-  let activeType = "All";
+  let archiveMatches = [];
+  let visibleCount = BATCH_SIZE;
+  let activeCategory = "All";
   let query = "";
+  let requestedCols = DEFAULT_COLS;
+  let lastFocusedElement = null;
 
-  // ---------- Theme ----------
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const observer = "IntersectionObserver" in window
+    ? new IntersectionObserver((observed) => {
+        for (const item of observed) {
+          if (item.isIntersecting) {
+            item.target.classList.add("in-view");
+            observer.unobserve(item.target);
+          }
+        }
+      }, { rootMargin: "80px" })
+    : null;
 
-  const brandLogo = document.getElementById("brand-logo");
-  const LOGO_LIGHT = "logo/webhunt-black.png";
-  const LOGO_DARK = "logo/webhunt-white.png";
-
-  function isDarkActive() {
-    const attr = document.documentElement.getAttribute("data-theme");
-    if (attr) return attr === "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  function readStorage(storage, key) {
+    try { return storage.getItem(key); } catch { return null; }
   }
 
-  function updateBrandLogo() {
-    brandLogo.src = isDarkActive() ? LOGO_DARK : LOGO_LIGHT;
+  function writeStorage(storage, key, value) {
+    try { storage.setItem(key, value); } catch { /* Browsing still works without storage. */ }
   }
 
   function applyTheme(theme) {
-    if (theme) {
-      document.documentElement.setAttribute("data-theme", theme);
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
-    updateBrandLogo();
+    document.documentElement.dataset.theme = theme;
+    brandLogo.src = theme === "dark" ? "logo/webhunt-white.png" : "logo/webhunt-black.png";
+    themeToggle.setAttribute("aria-label", `Switch to ${theme === "dark" ? "light" : "dark"} mode`);
   }
 
   function initTheme() {
-    const saved = localStorage.getItem("webhunt:theme");
-    if (saved) {
-      applyTheme(saved);
-    } else {
-      updateBrandLogo();
-    }
-
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-      if (!localStorage.getItem("webhunt:theme")) updateBrandLogo();
+    const saved = readStorage(localStorage, "webhunt:theme");
+    applyTheme(saved || (darkQuery.matches ? "dark" : "light"));
+    darkQuery.addEventListener("change", () => {
+      if (!readStorage(localStorage, "webhunt:theme")) {
+        applyTheme(darkQuery.matches ? "dark" : "light");
+      }
+    });
+    themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      applyTheme(next);
+      writeStorage(localStorage, "webhunt:theme", next);
     });
   }
 
-  themeToggle.addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const isDark = current ? current === "dark" : prefersDark;
-    const next = isDark ? "light" : "dark";
-    applyTheme(next);
-    localStorage.setItem("webhunt:theme", next);
-  });
-
-  // ---------- Columns ----------
-
   function maxColsForWidth() {
-    if (gallery.clientWidth === 0) return MAX_COLS;
-    const styles = getComputedStyle(gallery);
-    const paddingX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-    const contentWidth = gallery.clientWidth - paddingX;
-    const gap = parseFloat(styles.columnGap) || 0;
-    const fit = Math.floor((contentWidth + gap) / (MIN_CARD_WIDTH + gap));
-    return Math.min(MAX_COLS, Math.max(MIN_COLS, fit));
+    const available = gallery.clientWidth || window.innerWidth - 32;
+    const gap = parseFloat(getComputedStyle(gallery).columnGap) || 24;
+    return Math.min(MAX_COLS, Math.max(1, Math.floor((available + gap) / (MIN_CARD_WIDTH + gap))));
   }
-
-  function updateColsButtons(current, max) {
-    colsInc.disabled = current >= max;
-    colsDec.disabled = current <= MIN_COLS;
-  }
-
-  let requestedCols = DEFAULT_COLS;
 
   function applyCols() {
     const max = maxColsForWidth();
-    const effective = Math.min(max, Math.max(MIN_COLS, requestedCols));
-    document.documentElement.style.setProperty("--cols", effective);
-    colsLabel.textContent = String(effective);
-    updateColsButtons(effective, max);
-  }
-
-  function setCols(n) {
-    requestedCols = Math.min(MAX_COLS, Math.max(MIN_COLS, n));
-    localStorage.setItem("webhunt:cols", String(requestedCols));
-    applyCols();
+    const current = Math.min(max, Math.max(1, requestedCols));
+    gallery.style.setProperty("--cols", String(current));
+    colsLabel.textContent = String(current);
+    colsInc.disabled = current >= max;
+    colsDec.disabled = current <= 1;
   }
 
   function initCols() {
-    const saved = parseInt(localStorage.getItem("webhunt:cols"), 10);
-    requestedCols = Number.isFinite(saved) ? saved : DEFAULT_COLS;
+    const saved = Number.parseInt(readStorage(localStorage, "webhunt:cols"), 10);
+    requestedCols = Number.isFinite(saved) ? Math.min(MAX_COLS, Math.max(1, saved)) : DEFAULT_COLS;
     requestAnimationFrame(applyCols);
-
-    let resizeTimer;
+    let timer;
     window.addEventListener("resize", () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(applyCols, 150);
+      clearTimeout(timer);
+      timer = setTimeout(applyCols, 150);
+    });
+    colsInc.addEventListener("click", () => {
+      requestedCols = Math.min(MAX_COLS, requestedCols + 1);
+      writeStorage(localStorage, "webhunt:cols", String(requestedCols));
+      applyCols();
+    });
+    colsDec.addEventListener("click", () => {
+      requestedCols = Math.max(1, requestedCols - 1);
+      writeStorage(localStorage, "webhunt:cols", String(requestedCols));
+      applyCols();
     });
   }
 
-  colsInc.addEventListener("click", () => setCols(requestedCols + 1));
-  colsDec.addEventListener("click", () => setCols(requestedCols - 1));
-
-  // ---------- Data + rendering ----------
-
-  const TYPES = [
-    "Product / Startup",
-    "Agency / Studio",
-    "Portfolio",
-    "E-commerce",
-    "Media / Blog",
-    "Institution / Academic / NGO",
-    "Community / Event",
-    "Tool / Open Source",
-  ];
-
-  function renderTypeFilters() {
-    const all = ["All", ...TYPES];
-    typeFiltersEl.innerHTML = all
-      .map(
-        (t) =>
-          `<button type="button" class="type-chip" data-type="${escapeHtml(t)}" aria-pressed="${t === activeType}">${escapeHtml(t)}</button>`
-      )
-      .join("");
-  }
-
-  typeFiltersEl.addEventListener("click", (e) => {
-    const btn = e.target.closest(".type-chip");
-    if (!btn) return;
-    activeType = btn.dataset.type;
-    [...typeFiltersEl.children].forEach((c) =>
-      c.setAttribute("aria-pressed", String(c === btn))
-    );
-    renderGallery();
-  });
-
-  searchInput.addEventListener("input", () => {
-    query = searchInput.value.trim().toLowerCase();
-    renderGallery();
-  });
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    }[c]));
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[character]));
   }
 
   function formatDate(iso) {
     if (!iso) return "";
-    const d = new Date(iso + "T00:00:00");
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    const date = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   }
 
-  function matches(entry) {
-    if (activeType !== "All" && entry.type !== activeType) return false;
-    if (!query) return true;
-    const haystack = [entry.title, ...(entry.tags || [])].join(" ").toLowerCase();
-    return haystack.includes(query);
-  }
-
-  let observer;
-
-  function renderGallery() {
-    const visible = entries.filter((e) => e.image && e.link && matches(e));
-    gallery.innerHTML = "";
-
-    if (!visible.length) {
-      emptyState.hidden = false;
+  function observeCard(card) {
+    if (motionQuery.matches || !observer) {
+      card.classList.add("in-view");
     } else {
-      emptyState.hidden = true;
-    }
-
-    if (observer) observer.disconnect();
-    observer = new IntersectionObserver(
-      (obsEntries) => {
-        obsEntries.forEach((obsEntry) => {
-          if (obsEntry.isIntersecting) {
-            obsEntry.target.classList.add("in-view");
-            observer.unobserve(obsEntry.target);
-          }
-        });
-      },
-      { rootMargin: "80px" }
-    );
-
-    const frag = document.createDocumentFragment();
-    visible.forEach((entry) => {
-      const card = document.createElement("article");
-      card.className = "card";
-      card.tabIndex = 0;
-      card.setAttribute("role", "button");
-      card.setAttribute("aria-label", `View details for ${entry.title}`);
-      card.dataset.id = entry.id;
-
-      card.innerHTML = `
-        <div class="card-media">
-          <img src="${escapeHtml(entry.image)}" alt="${escapeHtml(entry.title)}" loading="lazy" />
-        </div>
-        <div class="card-info">
-          <p class="card-title">${escapeHtml(entry.title)}</p>
-          <p class="card-type">${escapeHtml(entry.type || "")}</p>
-        </div>
-      `;
-
-      const open = () => openModal(entry, card);
-      card.addEventListener("click", open);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          open();
-        }
-      });
-
-      frag.appendChild(card);
       observer.observe(card);
+    }
+  }
+
+  function createCard(entry) {
+    const card = document.createElement("article");
+    card.className = "card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `View details for ${entry.title}`);
+    card.dataset.id = entry.id;
+
+    const description = entry.blurb
+      ? `<p class="card-blurb">${escapeHtml(entry.blurb)}</p>`
+      : "";
+    card.innerHTML = `
+      <div class="card-media">
+        <img src="${escapeHtml(entry.image)}" alt="${escapeHtml(entry.title)}" loading="lazy" />
+      </div>
+      <div class="card-info">
+        <p class="card-title">${escapeHtml(entry.title)}</p>
+        <p class="card-type">${escapeHtml(directory.categoryFor(entry))}</p>
+        ${description}
+      </div>
+    `;
+
+    const open = () => openDetail(entry, card);
+    card.addEventListener("click", open);
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
     });
-    gallery.appendChild(frag);
+    observeCard(card);
+    return card;
   }
 
-  // ---------- Modal ----------
+  function appendCards(container, items) {
+    const fragment = document.createDocumentFragment();
+    for (const entry of items) fragment.appendChild(createCard(entry));
+    container.appendChild(fragment);
+  }
 
-  function openModal(entry, cardEl) {
-    document.body.style.overflow = "hidden";
-    modalImage.src = entry.image || "";
-    modalImage.alt = entry.title || "";
-    modalType.textContent = entry.type || "";
-    modalTitle.textContent = entry.title || "";
-
-    const metaParts = [];
-    if (entry.date) metaParts.push(formatDate(entry.date));
-    if (entry.credit && entry.credit.type) {
-      metaParts.push(
-        entry.credit.name ? `${entry.credit.type} — ${entry.credit.name}` : entry.credit.type
-      );
+  function orderEntries(items) {
+    let saved;
+    try { saved = JSON.parse(readStorage(sessionStorage, ORDER_STORAGE_KEY)); } catch { saved = null; }
+    const byId = new Map(items.map((entry) => [entry.id, entry]));
+    const ids = Array.isArray(saved) ? saved.filter((id, index) => byId.has(id) && saved.indexOf(id) === index) : [];
+    const missing = items.map((entry) => entry.id).filter((id) => !ids.includes(id));
+    for (let i = missing.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [missing[i], missing[j]] = [missing[j], missing[i]];
     }
-    modalMeta.textContent = metaParts.join(" · ");
+    const order = ids.concat(missing);
+    writeStorage(sessionStorage, ORDER_STORAGE_KEY, JSON.stringify(order));
+    return order.map((id) => byId.get(id));
+  }
 
+  function renderFilters() {
+    typeFiltersEl.innerHTML = ["All", ...directory.CATEGORIES.map((item) => item.label)]
+      .map((label) => `<button type="button" class="type-chip" data-category="${escapeHtml(label)}" aria-pressed="${label === activeCategory}">${escapeHtml(label)}</button>`)
+      .join("");
+  }
+
+  function updateArchiveStatus() {
+    const total = archiveMatches.length;
+    const shown = Math.min(visibleCount, total);
+    archiveCount.textContent = `${total} ${total === 1 ? "place" : "places"} to explore`;
+    emptyState.hidden = total > 0;
+    loadMoreWrap.hidden = total === 0;
+    loadedCount.textContent = `Showing ${shown} of ${total} ${total === 1 ? "entry" : "entries"}`;
+    loadMoreBtn.hidden = shown >= total;
+  }
+
+  function renderArchive() {
+    archiveMatches = entries.filter((entry) => directory.matches(entry, activeCategory, query));
+    visibleCount = directory.visibleCount(archiveMatches.length, BATCH_SIZE);
+    if (observer) {
+      for (const card of gallery.children) observer.unobserve(card);
+    }
+    gallery.replaceChildren();
+    appendCards(gallery, archiveMatches.slice(0, visibleCount));
+    updateArchiveStatus();
+    requestAnimationFrame(applyCols);
+  }
+
+  function showMore() {
+    const start = visibleCount;
+    visibleCount = directory.visibleCount(archiveMatches.length, visibleCount + BATCH_SIZE, BATCH_SIZE);
+    appendCards(gallery, archiveMatches.slice(start, visibleCount));
+    updateArchiveStatus();
+  }
+
+  function initBrowseControls() {
+    renderFilters();
+    typeFiltersEl.addEventListener("click", (event) => {
+      const button = event.target.closest(".type-chip");
+      if (!button) return;
+      activeCategory = button.dataset.category;
+      renderFilters();
+      renderArchive();
+    });
+    searchInput.addEventListener("input", () => {
+      query = searchInput.value.trim().toLowerCase();
+      renderArchive();
+    });
+    loadMoreBtn.addEventListener("click", showMore);
+  }
+
+  function openDetail(entry, card) {
+    lastFocusedElement = card;
+    modalImage.src = entry.image;
+    modalImage.alt = entry.title;
+    modalType.textContent = directory.categoryFor(entry);
+    modalTitle.textContent = entry.title;
+    modalMeta.textContent = formatDate(entry.date);
+    modalMeta.hidden = !entry.date;
     modalBlurb.textContent = entry.blurb || "";
+    modalBlurb.hidden = !entry.blurb;
+    modalLink.href = entry.link;
+    document.body.style.overflow = "hidden";
 
-    if (entry.link) {
-      modalLink.href = entry.link;
-      modalLink.style.display = "";
-    } else {
-      modalLink.style.display = "none";
-    }
-
-    const img = cardEl ? cardEl.querySelector("img") : null;
-    const supportsVT = typeof document.startViewTransition === "function";
-
-    if (supportsVT && img) {
-      img.style.viewTransitionName = "morph-image";
-      modalImage.style.viewTransitionName = "morph-image";
-      document.startViewTransition(() => {
-        modal.showModal();
-      }).finished.finally(() => {
-        img.style.viewTransitionName = "";
-        modalImage.style.viewTransitionName = "";
-      });
-    } else {
-      modal.showModal();
-    }
+    modal.showModal();
   }
 
-  function closeModal() {
+  function closeDetail() {
     if (modal.open) modal.close();
     document.body.style.overflow = "";
+    lastFocusedElement?.focus();
   }
 
-  modalClose.addEventListener("click", closeModal);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeModal();
-  });
-  modal.addEventListener("cancel", () => closeModal());
-
-  // ---------- Submission form ----------
-
-  const SUBMIT_FORM_ACTION =
-    "https://docs.google.com/forms/d/e/1FAIpQLScdqFDtiTkVX5NWgj1Eu0MyK26JCCkCyxmXMqIK-3pSg37ujw/formResponse";
-  const SUBMIT_LINK_ENTRY = "entry.2029035446";
-
-  function openSubmitModal() {
+  function openSubmit() {
+    lastFocusedElement = submitTrigger;
+    submitForm.reset();
     document.body.style.overflow = "hidden";
-    submitStatus.textContent = "";
-    submitStatus.removeAttribute("data-state");
-    submitForm.hidden = false;
-    submitLinkInput.value = "";
     submitModal.showModal();
     submitLinkInput.focus();
   }
 
-  function closeSubmitModal() {
+  function closeSubmit() {
     if (submitModal.open) submitModal.close();
     document.body.style.overflow = "";
+    lastFocusedElement?.focus();
   }
 
-  function initSubmitModal() {
-    submitTrigger.addEventListener("click", openSubmitModal);
-    submitClose.addEventListener("click", closeSubmitModal);
-    submitModal.addEventListener("click", (e) => {
-      if (e.target === submitModal) closeSubmitModal();
+  function initDialogs() {
+    modalClose.addEventListener("click", closeDetail);
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) closeDetail();
     });
-    submitModal.addEventListener("cancel", () => closeSubmitModal());
-
-    submitForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const link = submitLinkInput.value.trim();
-      if (!link) return;
-
-      submitSendBtn.disabled = true;
-      submitStatus.textContent = "Sending…";
-      submitStatus.removeAttribute("data-state");
-
-      const body = new URLSearchParams();
-      body.set(SUBMIT_LINK_ENTRY, link);
-
-      try {
-        await fetch(SUBMIT_FORM_ACTION, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body,
-        });
-        submitStatus.textContent = "Thanks! We'll take a look.";
-        submitStatus.setAttribute("data-state", "success");
-        submitForm.reset();
-        setTimeout(closeSubmitModal, 1600);
-      } catch (err) {
-        submitStatus.textContent = "Something went wrong — please try again.";
-        submitStatus.setAttribute("data-state", "error");
-        console.error("Submission failed", err);
-      } finally {
-        submitSendBtn.disabled = false;
-      }
+    modal.addEventListener("cancel", closeDetail);
+    submitTrigger.addEventListener("click", openSubmit);
+    submitClose.addEventListener("click", closeSubmit);
+    submitModal.addEventListener("click", (event) => {
+      if (event.target === submitModal) closeSubmit();
+    });
+    submitModal.addEventListener("cancel", closeSubmit);
+    submitForm.addEventListener("submit", () => {
+      setTimeout(closeSubmit, 100);
     });
   }
-
-  // ---------- Scroll to top ----------
 
   function initScrollTop() {
-    window.addEventListener("scroll", () => {
-      scrollTopBtn.classList.toggle("visible", window.scrollY > 500);
-    });
-
+    const update = () => scrollTopBtn.classList.toggle("visible", window.scrollY > 500);
+    window.addEventListener("scroll", update, { passive: true });
+    update();
     scrollTopBtn.addEventListener("click", () => {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      if (window.webhuntScroll) window.webhuntScroll.scrollTo(0);
+      else window.scrollTo({ top: 0, behavior: motionQuery.matches ? "auto" : "smooth" });
     });
   }
 
-  // ---------- Init ----------
-
-  async function init() {
-    initTheme();
-    initCols();
-    initScrollTop();
-    initSubmitModal();
-    renderTypeFilters();
-
+  async function loadEntries() {
+    collectionStatus.hidden = false;
+    collectionStatus.textContent = "Loading the collection…";
     try {
-      const res = await fetch("data.json");
-      entries = await res.json();
-    } catch (err) {
+      const response = await fetch("data.json");
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      entries = await response.json();
+      if (!Array.isArray(entries)) throw new Error("Invalid gallery data");
+      collectionStatus.hidden = true;
+      entries = orderEntries(entries);
+      renderArchive();
+    } catch (error) {
       entries = [];
-      console.error("Failed to load gallery data", err);
+      gallery.replaceChildren();
+      loadMoreWrap.hidden = true;
+      emptyState.hidden = true;
+      collectionStatus.replaceChildren(
+        document.createTextNode("The collection could not load. "),
+        Object.assign(document.createElement("button"), { type: "button", className: "retry-btn", textContent: "Try again" })
+      );
+      collectionStatus.querySelector("button").addEventListener("click", loadEntries);
+      console.error("Failed to load gallery data", error);
     }
-
-    renderGallery();
   }
 
-  init();
+  initTheme();
+  initCols();
+  initBrowseControls();
+  initDialogs();
+  initScrollTop();
+  loadEntries();
 })();
