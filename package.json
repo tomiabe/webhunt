@@ -2,6 +2,24 @@
   "name": "webhunt",
   "private": true,
   "version": "1.0.0",
+  "description": "A curated directory for discovering African-made products, tools, portfolios, and digital experiences.",
+  "author": "Tomi Abe Studio",
+  "homepage": "https://webhunt.tomiabe.com/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tomiabe/webhunt.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tomiabe/webhunt/issues"
+  },
+  "keywords": [
+    "Africa",
+    "African-made",
+    "directory",
+    "products",
+    "tools",
+    "digital experiences"
+  ],
   "scripts": {
     "build": "npm run optimize-media && npm run build-data && npm run build-effects",
     "build-data": "node scripts/build-data.js",
