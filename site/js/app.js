@@ -192,7 +192,7 @@
   function updateArchiveStatus() {
     const total = archiveMatches.length;
     const shown = Math.min(visibleCount, total);
-    archiveCount.textContent = `${total} ${total === 1 ? "place" : "places"} to explore`;
+    archiveCount.textContent = `${total} ${total === 1 ? "site" : "sites"}`;
     emptyState.hidden = total > 0;
     loadMoreWrap.hidden = total === 0;
     loadedCount.textContent = `Showing ${shown} of ${total} ${total === 1 ? "entry" : "entries"}`;
