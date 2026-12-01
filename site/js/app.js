@@ -184,8 +184,12 @@
   }
 
   function renderFilters() {
+    const browseable = entries.filter(directory.isBrowsable);
     typeFiltersEl.innerHTML = ["All", ...directory.CATEGORIES.map((item) => item.label)]
-      .map((label) => `<button type="button" class="type-chip" data-category="${escapeHtml(label)}" aria-pressed="${label === activeCategory}">${escapeHtml(label)}</button>`)
+      .map((label) => {
+        const count = label === "All" ? browseable.length : browseable.filter((entry) => directory.categoryFor(entry) === label).length;
+        return `<button type="button" class="type-chip" data-category="${escapeHtml(label)}" aria-pressed="${label === activeCategory}">${escapeHtml(label)} <span class="chip-count">${count}</span></button>`;
+      })
       .join("");
   }
 
@@ -297,6 +301,25 @@
     });
   }
 
+  function initHeroMotion() {
+    const hero = document.querySelector(".editorial-intro");
+    if (!hero) return;
+    const reset = () => {
+      hero.style.setProperty("--hero-shift-x", "0px");
+      hero.style.setProperty("--hero-shift-y", "0px");
+    };
+    hero.addEventListener("pointermove", (event) => {
+      if (motionQuery.matches || event.pointerType === "touch") return;
+      const bounds = hero.getBoundingClientRect();
+      const x = ((event.clientX - bounds.left) / bounds.width - 0.5) * 20;
+      const y = ((event.clientY - bounds.top) / bounds.height - 0.5) * 12;
+      hero.style.setProperty("--hero-shift-x", `${x.toFixed(1)}px`);
+      hero.style.setProperty("--hero-shift-y", `${y.toFixed(1)}px`);
+    });
+    hero.addEventListener("pointerleave", reset);
+    motionQuery.addEventListener("change", reset);
+  }
+
   async function loadEntries() {
     collectionStatus.hidden = false;
     collectionStatus.textContent = "Loading the collection…";
@@ -326,5 +349,6 @@
   initBrowseControls();
   initDialogs();
   initScrollTop();
+  initHeroMotion();
   loadEntries();
 })();
