@@ -169,9 +169,9 @@ html[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
 }
 
 .editorial-intro h1 {
-  max-width: 850px;
+  max-width: 750px;
   margin: 0;
-  font-size: clamp(2.2rem, 3.5vw, 3rem);
+  font-size: clamp(1.75rem, 2.1vw, 1.875rem);
   font-weight: 600;
   line-height: 1.06;
   letter-spacing: -0.055em;
@@ -437,7 +437,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
 .about-section > p { max-width: 48rem; }
 .about-section .eyebrow { margin-bottom: 0.5rem; letter-spacing: 0.12em; }
 .about-section h2 { margin: 0; font-size: 1.5625rem; font-weight: 600; letter-spacing: -0.025em; }
-.about-section > p { max-width: 550px; margin: 0; font-size: 1rem; line-height: 1.55; }
+.about-section > p { max-width: 750px; margin: 0; font-size: 1rem; line-height: 1.55; }
 
 .site-footer {
   max-width: 1440px;
@@ -452,6 +452,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
   background: linear-gradient(180deg, var(--card-bg) 0%, var(--bg) 100%);
 }
 .site-footer { flex-direction: column; justify-content: center; gap: .5rem; text-align: center; }
+.site-footer { padding-bottom: 2rem; }
 .site-footer p { margin: 0; }
 .site-footer a { color: var(--fg); font-weight: 600; text-decoration: none; }
 .site-footer a:hover { text-decoration: underline; }
@@ -593,7 +594,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
   .editorial-intro { padding: 2.5rem 1rem 1.5rem; }
   .editorial-intro { padding: 1.5rem 1rem .75rem; }
   .editorial-intro::before { opacity: .035; background-size: 36px 36px; }
-  .editorial-intro h1 { font-size: clamp(2rem, 7vw, 2.5rem); }
+  .editorial-intro h1 { font-size: clamp(1.5rem, 6vw, 1.875rem); }
   .mobile-about-link { display: inline; align-self: start; font-size: 0.875rem; font-weight: 600; }
   .eyebrow { font-size: 0.6875rem; }
   .featured-section, .archive-section { padding-left: 1rem; padding-right: 1rem; }
@@ -605,7 +606,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
   .search-field { width: 100%; }
   .type-filters { margin-right: -1rem; padding-right: 1rem; }
   .about-section { flex-direction: column; align-items: center; gap: .75rem; padding: 2.5rem 1rem; text-align: center; }
-  .site-footer { align-items: center; flex-direction: column; padding: 1.5rem 1rem; text-align: center; }
+  .site-footer { align-items: center; flex-direction: column; padding: 1.5rem 1rem 2rem; text-align: center; }
   .modal-body { padding: 1.25rem; }
 }
 
